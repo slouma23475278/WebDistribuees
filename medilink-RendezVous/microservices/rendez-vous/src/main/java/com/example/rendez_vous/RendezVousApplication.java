@@ -27,7 +27,10 @@ public class RendezVousApplication {
 	@Bean
 	public ApplicationRunner init() {
 		return (args) -> {
-			rendezVousRepository.save(new RendezVous(LocalDateTime.now(), RendezVous.Status.PENDING));
+			RendezVous rv = new RendezVous();
+			rv.setDate(LocalDateTime.now());
+			rv.setStatus(RendezVous.Status.PENDING);
+			rendezVousRepository.save(rv);
 		};
 	}
 

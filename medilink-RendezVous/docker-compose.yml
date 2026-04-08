@@ -10,50 +10,159 @@ services:
       - "5432:5432"
     volumes:
       - ./microservices/lab-node-service/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - medilink-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medilink -d medilink"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   keycloak:
     image: quay.io/keycloak/keycloak:25.0
-    command: start-dev --http-port=8180
+    # ✅ CORRECTION : ajout de --health-enabled=true pour activer l'endpoint /health/ready
+    command: start-dev --http-port=8180 --health-enabled=true
     environment:
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: admin
     ports:
       - "8180:8180"
+    networks:
+      - medilink-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8180/health/ready || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      # ✅ CORRECTION : Keycloak est lent à démarrer (initialisation DB + realm)
+      start_period: 90s
 
   config-server:
     build: ./microservices/config-server
     ports:
       - "8888:8888"
+    networks:
+      - medilink-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8888/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   eureka-server:
     build: ./microservices/eureka-server
     ports:
       - "8761:8761"
+    environment:
+      - eureka.instance.hostname=eureka-server
+      - eureka.client.register-with-eureka=false
+      - eureka.client.fetch-registry=false
+      - spring.config.import=optional:configserver:http://config-server:8888
     depends_on:
-      - config-server
+      config-server:
+        condition: service_healthy
+    networks:
+      - medilink-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8761/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
 
   notification:
     build: ./microservices/notification
     ports:
       - "8050:8050"
+    environment:
+      - eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/
+      - eureka.instance.hostname=notification
+      - spring.config.import=optional:configserver:http://config-server:8888
     depends_on:
-      - eureka-server
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - medilink-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8050/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+
+  user:
+    build: ./microservices/user
+    ports:
+      - "8080:8080"
+    environment:
+      - eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/
+      - eureka.instance.hostname=user
+      - spring.config.import=optional:configserver:http://config-server:8888
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - medilink-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
 
   rendez-vous:
     build: ./microservices/rendez-vous
     ports:
       - "8030:8030"
+    environment:
+      - eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/
+      - eureka.instance.hostname=rendez-vous
+      - spring.config.import=optional:configserver:http://config-server:8888
+      - spring.jpa.open-in-view=false
     depends_on:
-      - eureka-server
-      - notification
+      eureka-server:
+        condition: service_healthy
+      notification:
+        condition: service_healthy
+      # ✅ AJOUT : rendez-vous utilise PostgreSQL, il faut attendre que la DB soit prête
+      postgres:
+        condition: service_healthy
+    networks:
+      - medilink-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8030/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
 
   gateway:
     build: ./microservices/gateway/getway
     ports:
       - "8560:8560"
+    environment:
+      - eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/
+      - eureka.instance.hostname=gateway
+      - spring.cloud.gateway.discovery.locator.enabled=true
+      - spring.cloud.gateway.discovery.locator.lower-case-service-id=true
+      - spring.config.import=optional:configserver:http://config-server:8888
     depends_on:
-      - eureka-server
-      - rendez-vous
+      eureka-server:
+        condition: service_healthy
+      rendez-vous:
+        condition: service_started
+      user:
+        condition: service_started
+    networks:
+      - medilink-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8560/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
 
   lab-node-service:
     build: ./microservices/lab-node-service
@@ -67,12 +176,31 @@ services:
     ports:
       - "8090:8090"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+    networks:
+      - medilink-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8090/node-health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   frontend:
     build: ./frontend
     ports:
       - "4173:4173"
     depends_on:
-      - gateway
-      - lab-node-service
+      gateway:
+        condition: service_healthy
+      lab-node-service:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    networks:
+      - medilink-network
+
+networks:
+  medilink-network:
+    driver: bridge

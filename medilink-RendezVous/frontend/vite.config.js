@@ -5,6 +5,18 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: '0.0.0.0',
-    port: 4173
+    port: 4173,
+    proxy: {
+      '/api/gateway': {
+        target: 'http://localhost:8560',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/gateway/, '')
+      },
+      '/api/node': {
+        target: 'http://localhost:8090',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/node/, '')
+      }
+    }
   }
 });

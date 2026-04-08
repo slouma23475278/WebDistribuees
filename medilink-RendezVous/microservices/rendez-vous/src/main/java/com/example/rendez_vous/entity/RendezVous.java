@@ -1,8 +1,6 @@
 package com.example.rendez_vous.entity;
 
-
 import java.time.LocalDateTime;
-
 import jakarta.persistence.*;
 
 @Entity
@@ -11,7 +9,10 @@ public class RendezVous {
     @GeneratedValue
     private Long id;
 
+    private String patientName;
+    private String doctorName;
     private LocalDateTime date;
+    private String time;
 
     @Enumerated(EnumType.STRING)
     private Status status;
@@ -21,30 +22,24 @@ public class RendezVous {
         this.status = Status.PENDING;
     }
 
-    public RendezVous(LocalDateTime date, Status status) {
-        this.date = date;
-        this.status = status;
-    }
+    // Getters and Setters
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
 
-    public Long getId() {
-        return id;
-    }
+    public String getPatientName() { return patientName; }
+    public void setPatientName(String patientName) { this.patientName = patientName; }
 
-    public LocalDateTime getDate() {
-        return date;
-    }
+    public String getDoctorName() { return doctorName; }
+    public void setDoctorName(String doctorName) { this.doctorName = doctorName; }
 
-    public void setDate(LocalDateTime date) {
-        this.date = date;
-    }
+    public LocalDateTime getDate() { return date; }
+    public void setDate(LocalDateTime date) { this.date = date; }
 
-    public Status getStatus() {
-        return status;
-    }
+    public String getTime() { return time; }
+    public void setTime(String time) { this.time = time; }
 
-    public void setStatus(Status status) {
-        this.status = status;
-    }
+    public Status getStatus() { return status; }
+    public void setStatus(Status status) { this.status = status; }
 
     public enum Status {
         PENDING,
